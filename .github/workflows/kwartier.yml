@@ -10,6 +10,11 @@ on:
     # Bewust niet op :00/:15/:30/:45: daar is GitHub het drukst en vallen geplande runs vaker weg.
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      vers:
+        description: "1 = vernieuwknop: alle bronnen opnieuw ophalen"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
           NIEUWS_API: https://flissebaalje.nl/nieuws/api.php
           NIEUWS_TOKEN: ${{ secrets.NIEUWS_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          VERS: ${{ inputs.vers }}
 
       # GitHub schakelt geplande workflows in openbare repos uit na 60 dagen zonder commits.
       # Eén keer per dag (eerste run na middernacht UTC) het schema opnieuw aanzetten.

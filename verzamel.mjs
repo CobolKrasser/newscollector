@@ -443,6 +443,8 @@ async function main() {
   const lokaal = lokaalIdx > 0 ? process.argv[lokaalIdx + 1] : null;
   if (!lokaal && (!process.env.NIEUWS_API || !process.env.NIEUWS_TOKEN)) throw new Error("NIEUWS_API en NIEUWS_TOKEN ontbreken (of gebruik --lokaal <bestand>).");
   const droog = process.argv.includes("--droog");
+  const vers = process.env.VERS === "1" || process.argv.includes("--vers");
+  if (vers) console.log("Vernieuwd via de knop: alle bronnen opnieuw ophalen.");
   if (!droog && !process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY ontbreekt.");
 
   const nu = Date.now();
@@ -473,7 +475,9 @@ async function main() {
       const url = bronUrl(b);
       if (!url) continue;
       const vorige = g.staat[url];
-      if (vorige && nu - vorige < ((b.elke ?? INTERVAL[b.soort] ?? 15) - 3) * 60e3) continue;
+      // Vernieuwknop (VERS=1): elke bron opnieuw, behalve wat net al gelezen is (beleefd blijven).
+      const wacht = vers ? 2 : (b.elke ?? INTERVAL[b.soort] ?? 15) - 3;
+      if (vorige && nu - vorige < wacht * 60e3) continue;
       const taak = taken.get(url) || { bron: b, voor: [], nieuw: false };
       if (!taak.voor.includes(naam)) taak.voor.push(naam);
       if (!vorige) taak.nieuw = true;
