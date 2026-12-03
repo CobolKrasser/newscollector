@@ -368,7 +368,7 @@ Duimpjes van de lezer (meest recent eerst):
 ${voorkeurTekst(stemmen)}`;
 }
 
-async function beoordeel(client, systeem, batch) {
+async function beoordeel(client, systeem, batch, verbruik) {
   const invoer = batch.map((it, i) => {
     const kandidaten = it.bron.rubrieken.join(", ");
     const dubbel = it.dubbelen.length ? `\nmogelijke dubbelen: ${it.dubbelen.map((d) => `[${d.id}] ${d.kop}`).join(" | ")}` : "";
@@ -382,6 +382,11 @@ async function beoordeel(client, systeem, batch) {
     system: systeem,
     messages: [{ role: "user", content: `Beoordeel deze ${batch.length} berichten. Geef voor elk nr precies één beoordeling.\n\n${invoer}` }],
   });
+  // Verbruik per gebruiker (voor Beheer op de pagina); ook als het antwoord daarna onbruikbaar blijkt.
+  const u = response.usage || {};
+  verbruik.in += (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+  verbruik.uit += u.output_tokens || 0;
+  verbruik.n++;
   if (response.stop_reason !== "end_turn") throw new Error(`stop_reason ${response.stop_reason}`);
   const tekst = response.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   return JSON.parse(tekst).berichten;
@@ -613,6 +618,7 @@ async function verwerkGebruiker(naam, g, { nu, opgehaald, artikel, client, droog
   const batches = [];
   for (let i = 0; i < teBeoordelen.length; i += BATCH) batches.push(teBeoordelen.slice(i, i + BATCH));
   let geplaatst = 0, proef = 0, samengevoegd = 0, mislukt = 0, afgebroken = false;
+  const verbruik = { model: MODEL, in: 0, uit: 0, n: 0 };
   const perRubriek = {}; // rubriek -> { kandidaat, geplaatst }
   const perId = new Map(items.map((it) => [it.id, it]));
 
@@ -621,7 +627,7 @@ async function verwerkGebruiker(naam, g, { nu, opgehaald, artikel, client, droog
     try {
       oordelen = droog
         ? batch.map((it, nr) => ({ nr, rubriek: it.bron.rubrieken[0], kop: it.titel, samenvatting: it.beschrijving.slice(0, 200), uitgebreid: (it.tekst || it.beschrijving).slice(0, 700), score: 40 + ((nr * 17) % 50), reclame: false, dubbel_van: null }))
-        : await beoordeel(client, systeem, batch);
+        : await beoordeel(client, systeem, batch, verbruik);
     } catch (err) {
       if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) afgebroken = true;
       mislukt += batch.length;
@@ -693,7 +699,7 @@ async function verwerkGebruiker(naam, g, { nu, opgehaald, artikel, client, droog
   const uniek = new Map();
   for (const it of items) if (nu - Date.parse(it.t) < BEWAAR_MS && RUBRIEKEN[it.cat]) uniek.set(it.id, it);
   items = [...uniek.values()].sort((a, b) => Date.parse(b.t) - Date.parse(a.t));
-  const run = { t: new Date(nu).toISOString(), duur: Math.round((Date.now() - nu) / 1000), verslag, meldingen: meldingen.slice(0, 40) };
+  const run = { t: new Date(nu).toISOString(), duur: Math.round((Date.now() - nu) / 1000), verslag, meldingen: meldingen.slice(0, 40), ...(verbruik.n ? { verbruik } : {}) };
   return {
     uit: { items, gezien, bronnen: g.staat, run, ...(lokaal ? { config: g.config, stemmen } : {}) },
     nieuw: nieuw.length,
